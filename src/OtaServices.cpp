@@ -8,6 +8,7 @@
 #include <esp_image_format.h>
 
 #include "OtaTransfer.h"
+#include "OtaDownloadUrl.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -101,9 +102,42 @@ OtaServices::~OtaServices()
 {
 }
 
+bool OtaServices::buildDownloadUrl(const String &requestId, const uint8_t *hostname, size_t length, String &url)
+{
+    url = "";
+    if (!OtaDownloadUrl::validRequestId(requestId.c_str(), requestId.length()) ||
+        !OtaDownloadUrl::trustedHostname(reinterpret_cast<const char *>(hostname), length))
+        return false;
+
+    char host[254];
+    for (size_t i = 0; i < length; ++i)
+        host[i] = OtaDownloadUrl::lower(static_cast<char>(hostname[i]));
+    host[length] = 0;
+    url = String(OtaDownloadUrl::SecurePrefix) + String(host) +
+        String(OtaDownloadUrl::DownloadPath) + requestId;
+    return OtaDownloadUrl::validDownloadUrl(url.c_str(), url.length());
+}
+
+bool OtaServices::buildLegacyDownloadUrl(const String &requestId, String &url)
+{
+    url = "";
+    if (!OtaDownloadUrl::validRequestId(requestId.c_str(), requestId.length())) return false;
+    url = String(OtaDownloadUrl::LegacyPrefix) + requestId;
+    return OtaDownloadUrl::validDownloadUrl(url.c_str(), url.length());
+}
+
+bool OtaServices::setDownloadUrl(String url)
+{
+    m_url = "";
+    if (!OtaDownloadUrl::validDownloadUrl(url.c_str(), url.length())) return false;
+    m_url = url;
+    return true;
+}
+
 #ifdef CELLULAR_ENABLED
 bool OtaServices::downloadWithModem(String url)
 {
+    if (!OtaDownloadUrl::validDownloadUrl(url.c_str(), url.length())) return false;
 #ifdef LCD_DISPLAY
     if (m_display)
     {
@@ -136,7 +170,7 @@ bool OtaServices::downloadWithModem()
 
     m_state->OTAState = 101;
 
-    return m_modem && m_modem->beginDownload(m_url);
+    return m_modem && OtaDownloadUrl::validDownloadUrl(m_url.c_str(), m_url.length()) && m_modem->beginDownload(m_url);
 }
 #endif
 
@@ -221,7 +255,11 @@ bool OtaServices::downloadOverWiFi()
 
 bool OtaServices::downloadOverWiFi(String url)
 {
-    if (!url.length()) return false;
+    if (!OtaDownloadUrl::validDownloadUrl(url.c_str(), url.length()))
+    {
+        m_console->printError(F("[OTA] rejected firmware download URL"));
+        return false;
+    }
     if (url.startsWith("https://"))
     {
         WiFiHttpsClient secureClient;
