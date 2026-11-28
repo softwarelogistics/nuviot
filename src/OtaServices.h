@@ -76,7 +76,10 @@ public:
 
     bool downloadOverWiFi();
     bool downloadOverWiFi(String url);
-    void setDownloadUrl(String url) {m_url = url;}
+    // Secure MQTT requests never implicitly fall back to the legacy endpoint.
+    static bool buildDownloadUrl(const String &requestId, const uint8_t *hostname, size_t length, String &url);
+    static bool buildLegacyDownloadUrl(const String &requestId, String &url);
+    bool setDownloadUrl(String url);
 
     bool start(String url);
 };
