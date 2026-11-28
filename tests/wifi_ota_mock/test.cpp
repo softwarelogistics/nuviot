@@ -16,7 +16,7 @@ std::string lastTlsHost;
 uint16_t lastTlsPort=0;
 bool lastTlsUsedBundle=false;
 
-const std::string url="http://firmware.nuviot.com:14236/api/firmware/download/test-id";
+const std::string url="http://firmware.nuviot.com:14236/api/firmware/download/0123456789abcdef0123456789abcdef";
 
 void reset()
 {
@@ -54,7 +54,7 @@ void run(bool success,int begins,int writes,int ends,int aborts)
     assert(opens==closes);
     assert(h.restarts==1&&h.feeds>0&&h.watchdogs==1);
     assert(Update.begins==begins&&Update.writes==writes&&Update.ends==ends&&Update.aborts==aborts);
-    for(auto &log:c.logs)assert(log.find("test-id")==std::string::npos);
+    for(auto &log:c.logs)assert(log.find("0123456789abcdef0123456789abcdef")==std::string::npos);
 }
 
 int main()
