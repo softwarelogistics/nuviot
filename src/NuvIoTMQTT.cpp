@@ -148,15 +148,6 @@ void NuvIoTMQTT::handleMqttCallback(char *topic, byte *payload, unsigned int len
 {
     String strTopic = String(topic);
 
-    m_console->println("wifimqtt=receive; // topic=" + strTopic + ".");
-
-    String strPayload = "";
-
-    for (int i = 0; i < length; i++)
-    {
-        strPayload += (char)payload[i];
-    }
-
     String parts[10];
     int partIdx = 0;
     int start = 0;
@@ -166,6 +157,7 @@ void NuvIoTMQTT::handleMqttCallback(char *topic, byte *payload, unsigned int len
         switch (topic[idx])
         {
         case '/':
+            if (partIdx >= 9) return;
             topic[idx] = 0x00;
             String segment = String(&topic[start]);
             parts[partIdx++] = segment;
@@ -176,6 +168,37 @@ void NuvIoTMQTT::handleMqttCallback(char *topic, byte *payload, unsigned int len
     }
 
     parts[partIdx++] = String(&topic[start]);
+
+    // Consume internal OTA commands here, not again in the client callback.
+    // Validate before logging, changing Bluetooth state, or initiating network IO.
+    if (partIdx >= 4 && parts[0] == "nuviot" && parts[1] == "dvcsrvc" && parts[3] == "update")
+    {
+        String url;
+        if (partIdx != 5 || parts[2] != m_sysConfig->DeviceId ||
+            !OtaServices::buildDownloadUrl(parts[4], payload, length, url))
+        {
+            m_console->printError(F("[OTA] rejected firmware update command"));
+            return;
+        }
+        if (!m_wifi->isConnected())
+        {
+            m_console->printError(F("[OTA] Wi-Fi unavailable for secure update"));
+            return;
+        }
+
+        publish(String("nuviot/srvr/dvcsrvc/" + m_sysConfig->DeviceId + "/fwupdate/start"), String("{'transport':'https'}"));
+        uint32_t freeHeep = ESP.getFreeHeap();
+        m_console->println(F("[NuvIoTMQTT__Update] Shut Down BT For DFU"));
+        BLEDevice::deinit(true);
+        esp_bt_controller_mem_release(ESP_BT_MODE_IDLE);
+        m_console->println(String(F("[NuvIoTMQTT__Update] Shut Down BT For DFU - Recovered ")) + String(ESP.getFreeHeap() - freeHeep) + " bytes.");
+        m_ota->downloadOverWiFi(url);
+        return;
+    }
+
+    m_console->println("wifimqtt=receive; // topic=" + strTopic + ".");
+    String strPayload = "";
+    for (unsigned int i = 0; i < length; i++) strPayload += (char)payload[i];
 
     if (length > 0)
     {
@@ -249,27 +272,7 @@ void NuvIoTMQTT::handleMqttCallback(char *topic, byte *payload, unsigned int len
             {
                 m_hal->restart();
             }
-            else if (action == "update")
-            {
-                if (partIdx >= 4)
-                {
-                    String url = "http://firmware.nuviot.com:14236/api/firmware/download/" + parts[4];
-                    publish(String("nuviot/srvr/dvcsrvc/" + m_sysConfig->DeviceId + "/fwupdate/start"), String("{'url':'" + url + "'}"));
 
-                    if(m_wifi->isConnected()) {
-                        uint32_t freeHeep = ESP.getFreeHeap();
-                        m_console->println(String(F("[NuvIoTMQTT__Update] Shut Down BT For DFU")));
-                        BLEDevice::deinit(true);
-                        esp_bt_controller_mem_release(ESP_BT_MODE_IDLE);
-                        m_console->println(String(F("[NuvIoTMQTT__Update] Shut Down BT For DFU - Recovered ")) + String(ESP.getFreeHeap() - freeHeep) + " bytes.");
-                    
-                        m_ota->downloadOverWiFi(url);
-                    }
-                    else {                        
-                        m_ota->start(url);                        
-                    }
-                }
-            }
         }
     }
 
