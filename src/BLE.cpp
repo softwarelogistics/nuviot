@@ -457,9 +457,13 @@ void BLE::handleWriteCharacteristic(BLECharacteristic *characteristic, String va
         //pConsole->println("Starting firmware update process");
         //Note we can't start the download on this thread, so set the OTA STate = 100 to let 
         //a different thread know that we have a URL that can be used to start download process.
-        String url = "http://firmware.nuviot.com:14236/api/firmware/download/" + value;
-        pOta->setDownloadUrl(url);        
-        pState->OTAState = 100;
+        // Existing BLE clients send only the request ID. Retain the explicit
+        // legacy route until the BLE sender contract is migrated separately.
+        String url;
+        if (OtaServices::buildLegacyDownloadUrl(value, url) && pOta->setDownloadUrl(url))
+          pState->OTAState = 100;
+        else
+          pConsole->printError(F("[OTA] rejected BLE firmware request"));
         // give it about one second for the client to finalize the connection;
       } else if(key == "reboot" && value == "1") {
         pHal->queueRestart(8000);
