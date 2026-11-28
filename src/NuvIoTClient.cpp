@@ -471,12 +471,7 @@ bool NuvIoTClient::CellularConnect(bool isReconnect, unsigned long baudRate)
 
 void NuvIoTClient::messagePublished(String topic, unsigned char *payload, size_t length)
 {
-    m_console->println("mqttrecv=" + topic + "; // length=" + String(length));
-
-    if (m_messageReceivedCallback != NULL)
-    {
-        m_messageReceivedCallback(topic, payload, length);
-    }
+    String originalTopic = topic;
 
     String parts[10];
     int partIdx = 0;
@@ -487,6 +482,7 @@ void NuvIoTClient::messagePublished(String topic, unsigned char *payload, size_t
         switch (topic[idx])
         {
         case '/':
+            if (partIdx >= 9) return;
             topic[idx] = 0x00;
             String segment = String(&topic[start]);
             parts[partIdx++] = segment;
@@ -499,6 +495,42 @@ void NuvIoTClient::messagePublished(String topic, unsigned char *payload, size_t
     // Stick the final part where it belongs.
     String finalSegement = String(&topic[start]);
     parts[partIdx++] = finalSegement;
+
+    if (partIdx >= 4 && parts[0] == "nuviot" && parts[1] == "dvcsrvc" && parts[3] == "update")
+    {
+        String url;
+        if (partIdx != 5 || parts[2] != m_sysConfig->DeviceId)
+        {
+            m_console->printError(F("[OTA] rejected firmware update command"));
+            return;
+        }
+
+        if (m_wifiConnectionHelper->isConnected())
+        {
+            if (OtaServices::buildDownloadUrl(parts[4], payload, length, url))
+                m_ota->downloadOverWiFi(url);
+            else
+                m_console->printError(F("[OTA] rejected firmware update command"));
+            return;
+        }
+
+#ifdef CELLULAR_ENABLED
+        // The old request-ID-only cellular protocol remains explicitly isolated.
+        // Do not translate a new HTTPS request into a legacy HTTP download.
+        if (length == 0 && m_sysConfig->CellEnabled &&
+            OtaServices::buildLegacyDownloadUrl(parts[4], url))
+            m_ota->start(url);
+        else
+            m_console->printError(F("[OTA] cellular HTTPS update not qualified"));
+#else
+        m_console->printError(F("[OTA] Wi-Fi unavailable for secure update"));
+#endif
+        return;
+    }
+
+    m_console->println("mqttrecv=" + originalTopic + "; // length=" + String(length));
+    if (m_messageReceivedCallback != NULL)
+        m_messageReceivedCallback(originalTopic, payload, length);
 
     for (int idx = 0; idx < partIdx; ++idx)
     {
@@ -645,15 +677,6 @@ void NuvIoTClient::messagePublished(String topic, unsigned char *payload, size_t
             else if (action == "restart")
             {
                 m_hal->restart();
-            }
-            else if (action == "update")
-            {
-                if (partIdx >= 4)
-                {
-                    String url = "http://firmware.nuviot.com:14236/api/firmware/download/" + parts[4];
-                    m_console->println("Request Download.");
-                    m_ota->start(url);
-                }
             }
               else if(action == "command") {
                     if(partIdx >= 5) {
