@@ -18,7 +18,7 @@ std::string lastTlsHost;
 uint16_t lastTlsPort=0;
 bool lastTlsUsedBundle=false;
 
-const std::string httpsUrl="https://ota.example/api/firmware/download/test-id";
+const std::string httpsUrl="https://api-dev.nuviot.com/api/firmware/download/0123456789abcdef0123456789abcdef";
 std::string activeUrl=httpsUrl;
 
 void reset()
@@ -80,9 +80,9 @@ void runHttps(bool expectedSuccess,int begins,int writes,int ends,int aborts)
     assert(secureClientConstructions==1);
     assert(secureBegins==opens&&plainBegins==0);
     assert(lastTlsUsedBundle);
-    assert(lastTlsHost=="ota.example"&&lastTlsPort==443);
+    assert(lastTlsHost=="api-dev.nuviot.com"&&lastTlsPort==443);
     assert(handshakeTimeoutSeconds==10);
-    for(auto &log:c.logs) assert(log.find("test-id")==std::string::npos);
+    for(auto &log:c.logs) assert(log.find("0123456789abcdef0123456789abcdef")==std::string::npos);
 }
 
 int main()
@@ -135,10 +135,11 @@ int main()
 #else
         OtaServices ota(&c,&s,&h);
 #endif
-        assert(!ota.downloadOverWiFi(String("ftp://ota.example/firmware")));
+        assert(!ota.downloadOverWiFi(String("ftp://api-dev.nuviot.com/firmware")));
         assert(opens==0&&h.restarts==0&&h.watchdogs==0&&secureClientConstructions==0);
     }
     ++count;
 
-    assert(bundleSetCalls == 1);\n    std::cout<<count<<" HTTPS adapter scenarios passed\n";
+    assert(bundleSetCalls == 1);
+    std::cout<<count<<" HTTPS adapter scenarios passed\n";
 }
