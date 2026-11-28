@@ -379,7 +379,7 @@ void BLE::handleWriteCharacteristic(BLECharacteristic *characteristic, String va
     refreshCharacteristics(false);
   }
   else if (0 == strcmp(uuid, CHAR_UUID_SYS_CONFIG)) {
-    pConsole->println("ble=write; // char=sysconfig; value=" + input);
+    pConsole->println("ble=write; // char=sysconfig");
     boolean done = false;
     int lastEnd = 0;
     while (!done){
@@ -395,7 +395,7 @@ void BLE::handleWriteCharacteristic(BLECharacteristic *characteristic, String va
       String key = input.substring(lastEnd, equalDelimiter);
       String value = input.substring(equalDelimiter + 1, valueEnd == -1 ? final : valueEnd);
 
-      pConsole->println("ble=write; // char=sysconfig; set: " + key + "=" + value + " => " + String(equalDelimiter) + " " + String(valueEnd) + " " + String(final) + ";");
+      pConsole->println("ble=write; // char=sysconfig; set: " + key);
 
       // if we don't have a , that means we are past the final item
       done = valueEnd == -1;
