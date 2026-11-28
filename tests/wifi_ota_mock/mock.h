@@ -19,6 +19,7 @@ public:
  String(const char *x):s(x?x:""){}
  template<class T, typename std::enable_if<std::is_integral<T>::value,int>::type = 0> String(T x):s(std::to_string(x)){}
  size_t length() const {return s.size();}
+ const char *c_str() const {return s.c_str();}
  bool startsWith(const char *x) const {return s.compare(0, std::strlen(x), x) == 0;}
  String operator+(const String& x) const {String t; t.s=s+x.s; return t;}
  bool operator==(const char *x) const {return s==(x?x:"");}
